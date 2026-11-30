@@ -13,7 +13,7 @@ says a kept copy is shown, and tries everything. The numbers are in
 2. **Scripts off is not enough.** In WebKit a page with *no script at all* froze everything for over a
    minute (400 KB of markup with `:has()` rules; 1.5 MB of nested grids; 5 MB of `<i>x</i>`), in a frame with
    `sandbox=""`. The same frame also looked up a name and opened connections from a `preconnect` link. So
-   before the press **nothing of the copy is put in a frame**, not even with its scripts off. A size limit
+   **nothing of the copy is put in a frame**, not even with its scripts off. A size limit
    does not help either: 400 KB was enough.
 3. **"No network" is true of everything but two things**, and the words must say so: WebRTC (both engines)
    and `preconnect` (WebKit) still reach out. What can leave is the page's own content, only once the
@@ -122,17 +122,20 @@ held in the copy's own window in both engines. A frame the copy makes inside its
 removes every frame as it is added stopped all of those but one: a frame inside a declared shadow root
 (`setHTMLUnsafe`) still ran in both engines. It narrows what leaves; it is not a fence.
 
-## What this changes in the plan
+## What was decided from it
 
-| Plan | Change |
-|---|---|
-| §2.6 default | Run only on a press. Before it the frame is not made at all: title, note, size, who, when, and **Run**. The same for a newer version. |
-| §2.6 after a press | A page that hangs in the desktop app still freezes it. Say so on the press, and offer **Open in** the page viewer (a browser of its own) beside Run. |
-| §2.6 the mark | Kept by the module's server, written before the frame is made. |
-| §2.4 module page | `frame-src <this origin>/copy/`, not `'self'`. |
-| §2.4 `/copy` | In a frame, answered only to `Sec-Fetch-Site: same-origin` (the page's own framing). Stops a copy from showing another prototype under its own caption, and reload loops. |
-| §2.4 frame | `referrerpolicy="no-referrer"` (without it Chromium tells the copy the module page's address). |
-| §2.4 prologue | Remove WebRTC and the `history` methods, and nested frames; described as narrowing. |
-| §2.4 messages | The page reads at most a few messages a second from the copy, and removes a frame that floods. |
-| §2.5 words | Not "no network". "It cannot load from or send to the web in the usual ways. A page you run may still find a way to send out what is in it." |
-| §6 phishing | "Keyboard goes to the frame only when clicked" is not true in Chromium once the page runs. Only a visible, pressed copy runs, and it is removed when it is out of view. |
+The person's decisions, 2026-11-30:
+
+- **Nothing of a prototype is framed in the app**, before a press or after one. A press shows it in a
+  window of its own, outside the app. Every time: a press is never remembered.
+- **Never "no network".** The words are: "It cannot load from or send to the web in the usual ways. A page
+  you run may still find a way to send out what is in it."
+
+What the numbers still ask for, whatever the window is made of:
+
+- It must not share the app's web-content process: in WebKit that is what froze everything.
+- It must not stop at "no scripts": markup alone froze WebKit and reached out.
+- WebRTC, `preconnect` and the file picker have to be held by the window, not by the page's CSP or by a
+  script put before the page.
+- The page is not given the module's address, and cannot move the window to it: `frame-src 'self'` let a copy
+  load `/app` and `/api` in its own place.
