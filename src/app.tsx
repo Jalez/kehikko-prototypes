@@ -1,185 +1,278 @@
-import { X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { pickedParts, type HeaderItem, type PressValue } from 'kehikot-module-protocol'
+import { spaceWithin } from 'kehikot-module-protocol'
 import { Cover, coverFor, useFocus, useServerStanding } from 'kehikot-module-protocol/client/react'
 
-import { HeaderMenus } from '@/components/header-menus'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { headerItems, pressed, type Showing } from '@/header'
-import { inboxItems } from '@/inbox'
+import { One } from '@/one'
+import { gitSaid, removedSaid, whenSaid } from '@/said'
 import { api as realApi, type Api } from '@/wire/api'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
-import type { Edit, Note } from '../store.ts'
+import type { Ask, PrototypeView, ShelfView } from '../shapes.ts'
 
-type Press = { item: string; value?: PressValue }
-
-/**
- * The page. It owns every bit of its state: the view the header switch is on,
- * and the notes as last read. The host draws the header from what is declared
- * here, and is told the whole list again whenever it changes.
- */
 export function App() {
-  const [showing, setShowing] = useState<Showing>('open')
-  /* One handler for a press from the host's menus and from this page's own copy of them. A sentence is "not taken, and why". */
-  const press = useCallback(({ item, value }: Press) => {
-    const view = pressed(item, value)
-    if (view !== 'open' && view !== 'all') return view
-    setShowing(view)
-  }, [])
-  const host = useKehikot({ onPress: press })
-  const items = useMemo(() => headerItems(showing), [showing])
-  /* Declared at mount and again whenever it changes; the client replays it on every greeting. */
-  const { header } = host
-  useEffect(() => header(items), [header, items])
-  return <Screen host={host} items={items} showing={showing} onPress={press} />
+  return <Screen host={useKehikot()} />
 }
 
-/**
- * Everything drawn, from a plain `Host`, so a test draws it with a made-up
- * context (test/render.test.tsx).
- */
-export function Screen({
-  host,
-  api = realApi,
-  items = headerItems('open'),
-  showing = 'open',
-  onPress = () => {},
-}: {
-  host: Host
-  api?: Api
-  items?: HeaderItem[]
-  showing?: Showing
-  onPress?: (press: Press) => void
-}) {
-  /* What this page's own server last did, learned by every `ask()`: it stopped, or restarted under this page. */
+/** Everything drawn, from a plain `Host`, so a test draws it with a made-up place. */
+export function Screen({ host, api = realApi }: { host: Host; api?: Api }) {
   const server = useServerStanding()
   const [again, setAgain] = useState(0)
-  /* The one screen for every not-ready moment: waiting for a host, no host, no project, a stopped server. */
   const cover = coverFor({ ...host, server }, { project: true })
-
   return (
     <div className="flex h-screen min-w-0 flex-col text-sm">
-      {/* Hosted, the host draws the header items in the container's own header. Alone, the page does. */}
-      {host.where === 'unhosted' ? (
-        <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2">
-          <span className="text-xs font-medium">Example</span>
-          <HeaderMenus items={items} onPress={onPress} />
-        </header>
-      ) : null}
-      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
+      <main aria-label="Prototypes" className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
         {cover ? (
-          <Cover state={cover} name="Example" onRetry={() => setAgain((n) => n + 1)} />
+          <Cover state={cover} name="Prototypes" onRetry={() => setAgain((n) => n + 1)} />
         ) : (
-          <>
-            <Where host={host} />
-            <Notes key={`${host.projectPath}:${again}`} host={host} api={api} showing={showing} />
-          </>
+          <Shelf key={`${host.projectPath}:${again}`} host={host} api={api} />
         )}
       </main>
     </div>
   )
 }
 
-/** Where the host says the person is: project, epic and the parts picked out. */
-function Where({ host }: { host: Host }) {
+/** What the person was told last, and how to take it back. */
+interface Said {
+  text: string
+  failed?: boolean
+  undo?: Ask
+}
+
+const where = (one: PrototypeView): string[] => (one.space ?? []).map((step) => step.id)
+
+/** The prototypes of one project, narrowed to the space the person stands in. */
+function Shelf({ host, api }: { host: Host; api: Api }) {
+  const projectPath = host.projectPath!
+  const [shelf, setShelf] = useState<ShelfView | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [said, setSaid] = useState<Said | null>(null)
+  const [everywhere, setEverywhere] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const undo = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  /* Answers are drawn in the order they were asked for: a slow read never draws over a newer one. */
+  const asked = useRef(0)
+  const live = useRef(true)
+
+  const reread = useCallback(() => {
+    const turn = ++asked.current
+    api.read(projectPath).then(
+      (read) => {
+        if (!live.current || turn !== asked.current) return
+        setShelf(read)
+        setFailed(null)
+      },
+      (error: unknown) => live.current && turn === asked.current && setFailed(error instanceof Error ? error.message : String(error)),
+    )
+  }, [api, projectPath])
+
+  useEffect(() => {
+    live.current = true
+    reread()
+    const stop = api.watch(projectPath, reread)
+    /* What changed outside this module (a pull, another copy of it) is seen on coming back. */
+    const back = () => document.visibilityState !== 'hidden' && reread()
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      live.current = false
+      stop()
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [api, projectPath, reread])
+
+  /* Where the person went: what was open, or shown from everywhere, was about the place before. */
+  const place = JSON.stringify([host.space?.path.map((step) => step.id) ?? null, host.space?.picked ?? [], host.epic, host.parts.filter((part) => part.picked).map((part) => part.id), host.workingScope])
+  useEffect(() => {
+    setEverywhere(false)
+    setOpen(null)
+  }, [place])
+
+  /** Do one thing. Resolves true when it was done; the sentence is said either way. */
+  const act = useCallback(
+    async (ask: Ask, done: (did: { trash?: string; was?: string; undo?: boolean }) => Said): Promise<boolean> => {
+      setBusy(true)
+      const turn = ++asked.current
+      try {
+        const answer = await api.act(projectPath, ask)
+        if (!live.current) return true
+        if (turn === asked.current) setShelf(answer.shelf)
+        else reread()
+        setSaid(done(answer.did))
+        return true
+      } catch (error) {
+        if (!live.current) return false
+        setSaid({ text: error instanceof Error ? error.message : String(error), failed: true })
+        reread()
+        return false
+      } finally {
+        if (live.current) setBusy(false)
+      }
+    },
+    [api, projectPath, reread],
+  )
+
+  const takeBack = async () => {
+    if (!said?.undo) return
+    await act(said.undo, () => ({ text: 'Put back as it was.' }))
+    /* The button that had the keyboard is gone. */
+    heading.current?.focus()
+  }
+
+  const focus = useFocus(host)
+  const all = useMemo(() => shelf?.prototypes ?? [], [shelf])
+  const standing = host.workingScope === 'project' ? null : (host.space ?? (host.epic ? [{ id: host.epic }] : null))
+  const under = all.filter((one) => spaceWithin(standing, where(one)))
+  /* An older host says parts and no space: the same list, narrowed by the protocol's one rule. */
+  const { shown: here } = focus.narrow(under, (one) => ({ part: where(one)[1] ?? null }), { noun: 'prototype', keep: (one) => one.id === open })
+  const shown = everywhere ? all : here
+  const elsewhere = all.length - here.length
+
+  /* A thing somebody removed elsewhere is not open any more. */
+  useEffect(() => {
+    if (open && shelf && !shelf.prototypes.some((one) => one.id === open)) setOpen(null)
+  }, [open, shelf])
+
+  /* What was removed takes its row with it: the keyboard goes to the way back. */
+  const undoKey = said?.undo ? said.text : null
+  useEffect(() => {
+    if (undoKey && said?.undo && said.undo.op !== 'rename') undo.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undoKey])
+
+  if (!shelf) {
+    if (failed) return <Cover state="refused" name="Prototypes" detail={failed} onRetry={reread} />
+    return <Cover state="loading" name="Prototypes" />
+  }
+
   return (
-    <p className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1 text-xs" data-testid="where">
-      <span className="truncate" data-testid="project">{host.project ?? 'No project'}</span>
-      <span aria-hidden>›</span>
-      <span className="truncate" data-testid="epic">{host.epic ?? 'no epic open'}</span>
-      {/* Said even when nothing is picked: "the whole epic" is an answer, and a blank would read as a host that did not say. */}
-      {host.epic ? (
-        <Badge variant="outline" data-testid="parts">
-          {host.picked.length ? host.picked.join(', ') : 'the whole epic'}
-        </Badge>
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 basis-40 text-sm font-medium break-words outline-none" data-testid="count">
+          {countSaid(shown.length, everywhere ? 0 : elsewhere, everywhere)}
+        </h1>
+        {standing && (elsewhere > 0 || everywhere) ? (
+          <Button variant="outline" size="sm" className="h-auto min-h-7 max-w-full py-1 whitespace-normal" aria-pressed={everywhere} onClick={() => setEverywhere(!everywhere)}>
+            {everywhere ? 'Show this space' : 'Show all'}
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Always there, so a screen reader hears what is put in it. */}
+      <div role="status" aria-live="polite" data-testid="said" className={said ? 'bg-card flex min-w-0 flex-wrap items-center gap-2 rounded-md border p-2 text-xs' : 'sr-only'}>
+        {said ? (
+          <>
+            <span className={`min-w-0 flex-1 basis-32 [overflow-wrap:anywhere] ${said.failed ? 'text-destructive' : ''}`}>{said.failed ? `Not done. ${said.text}` : said.text}</span>
+            {said.undo ? (
+              <Button ref={undo} size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => void takeBack()}>
+                Undo
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7"
+              onClick={() => {
+                setSaid(null)
+                heading.current?.focus()
+              }}
+            >
+              Dismiss
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {failed ? <p className="text-destructive text-xs [overflow-wrap:anywhere]">Shown as it was: {failed}</p> : null}
+
+      {shown.length === 0 ? (
+        <p className="text-muted-foreground text-xs" data-testid="empty">
+          {all.length === 0
+            ? 'Nothing handed in for this project yet. Ask an agent on this kehikko for a mock-up, a demo or a report as a web page, and it can hand it in here.'
+            : 'Nothing handed in for this space yet. Agents whose conversation belongs here can hand in a page.'}
+        </p>
+      ) : (
+        <ul aria-label="Prototypes" className="flex min-w-0 flex-col gap-2">
+          {shown.map((one) => (
+            <One key={one.id} one={one} open={open === one.id} busy={busy} outside={everywhere || !standing} onOpen={() => setOpen(open === one.id ? null : one.id)} act={act} />
+          ))}
+        </ul>
+      )}
+      {shelf.unreadable ? (
+        <p className="text-muted-foreground text-xs">{shelf.unreadable === 1 ? 'One entry' : `${shelf.unreadable} entries`} in .kehikot/prototypes could not be read, and nothing in them is changed.</p>
       ) : null}
-    </p>
+
+      <Removed shelf={shelf} busy={busy} act={act} />
+      <Git shelf={shelf} busy={busy} act={act} />
+    </>
   )
 }
 
-/** The notes of this project, narrowed to the epic and to the parts picked, with a line to add one. */
-function Notes({ host, api, showing }: { host: Host; api: Api; showing: Showing }) {
-  const projectPath = host.projectPath!
-  const [notes, setNotes] = useState<Note[] | null>(null)
-  const [said, setSaid] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const focus = useFocus(host)
+function countSaid(shown: number, elsewhere: number, everywhere: boolean): string {
+  const here = everywhere ? `${shown} in the project` : shown === 0 ? 'None here' : `${shown} here`
+  return elsewhere > 0 ? `${here} · ${elsewhere} elsewhere in the project` : here
+}
 
-  useEffect(() => {
-    let live = true
-    api
-      .read(projectPath)
-      .then((read) => live && setNotes(read))
-      .catch((error: unknown) => live && setSaid(error instanceof Error ? error.message : String(error)))
-    return () => {
-      live = false
-    }
-  }, [projectPath, api])
+export type DoAct = (ask: Ask, done: (did: { trash?: string; was?: string; undo?: boolean }) => Said) => Promise<boolean>
 
-  /* The Inbox gets every open note of this epic, whole, whenever the list changes. */
-  const { activity, epic } = host
-  useEffect(() => {
-    if (notes) activity(inboxItems(notes, epic))
-  }, [activity, notes, epic])
-
-  const edit = (one: Edit) =>
-    api
-      .edit(projectPath, one)
-      .then((next) => {
-        setNotes(next)
-        setSaid(null)
-        return true
-      })
-      .catch((error: unknown) => {
-        setSaid(error instanceof Error ? error.message : String(error))
-        return false
-      })
-
-  if (notes === null) return said ? <p className="text-destructive text-xs">{said}</p> : null
-
-  /* The epic's notes, then THE rule for parts: a note is anchored to the parts it was written under. */
-  const ofEpic = notes.filter((note) => note.epic === host.epic && (showing === 'all' || !note.done))
-  const { shown, empty } = focus.narrow(ofEpic, (note) => (note.parts.length ? note.parts.map((part) => ({ part })) : { whole: true }), { noun: 'note' })
-
+function Removed({ shelf, busy, act }: { shelf: ShelfView; busy: boolean; act: DoAct }) {
+  const [sure, setSure] = useState<string | null>(null)
+  if (!shelf.removed.length) return null
   return (
-    <section className="flex min-w-0 flex-col gap-2">
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const parts = pickedParts(host.parts).map((part) => part.id)
-          void edit({ op: 'add', text: draft, epic: host.epic, parts }).then((done) => done && setDraft(''))
-        }}
-      >
-        <Input aria-label="A new note" placeholder="A note about this epic" value={draft} onChange={(event) => setDraft(event.target.value)} />
-        <Button type="submit" size="sm" disabled={!draft.trim()}>
-          Add
-        </Button>
-      </form>
-      {said ? <p className="text-destructive text-xs" data-testid="said">{said}</p> : null}
-      {empty ? <p className="text-muted-foreground text-xs">{empty}</p> : null}
-      {!shown.length && !empty ? <p className="text-muted-foreground text-xs">{showing === 'open' ? 'No open notes.' : 'No notes yet.'}</p> : null}
-      <ul className="flex flex-col gap-1">
-        {shown.map((note) => (
-          <li key={note.id} className="group flex min-w-0 items-center gap-2">
-            <input
-              type="checkbox"
-              aria-label={note.done ? `Reopen “${note.text}”` : `Finish “${note.text}”`}
-              checked={note.done}
-              onChange={(event) => void edit({ op: 'done', id: note.id, done: event.target.checked })}
-            />
-            {/* A note is the person's text: drawn as text, never as markup. */}
-            <span className={`min-w-0 flex-1 break-words ${note.done ? 'text-muted-foreground line-through' : ''}`}>{note.text}</span>
-            <Button variant="ghost" size="sm" className="size-6 p-0 opacity-60 group-hover:opacity-100" aria-label={`Remove “${note.text}”`} onClick={() => void edit({ op: 'remove', id: note.id })}>
-              <X className="size-3" />
+    <details className="min-w-0 border-t pt-2" data-testid="removed">
+      <summary className="cursor-pointer text-xs">Removed ({shelf.removed.length}), kept for seven days</summary>
+      <ul aria-label="Removed" className="mt-2 flex min-w-0 flex-col gap-2">
+        {shelf.removed.map((one) => (
+          <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+            <span className="min-w-0 flex-1 basis-32 [overflow-wrap:anywhere]">
+              {removedSaid(one)} <span className="text-muted-foreground">{whenSaid(one.at)}</span>
+            </span>
+            <Button size="sm" variant="outline" className="h-7" disabled={busy} aria-label={`Put back ${removedSaid(one)}`} onClick={() => void act({ op: 'put-back', trash: one.id }, () => ({ text: `“${one.title}” is back.` }))}>
+              Put back
+            </Button>
+            <Button
+              size="sm"
+              variant={sure === one.id ? 'destructive' : 'ghost'}
+              className="h-7"
+              disabled={busy}
+              aria-label={sure === one.id ? `Remove ${removedSaid(one)} for good. This cannot be undone` : `Remove ${removedSaid(one)} for good`}
+              onBlur={() => setSure(null)}
+              onClick={() => {
+                if (sure !== one.id) return setSure(one.id)
+                setSure(null)
+                void act({ op: 'forget', trash: one.id }, () => ({ text: `“${one.title}” is gone for good.` }))
+              }}
+            >
+              {sure === one.id ? 'For good: press again' : 'For good'}
             </Button>
           </li>
         ))}
       </ul>
-    </section>
+    </details>
+  )
+}
+
+function Git({ shelf, busy, act }: { shelf: ShelfView; busy: boolean; act: DoAct }) {
+  const git = gitSaid(shelf.git)
+  const turn = () => {
+    const want = shelf.git.wanted === 'in' ? 'out' : 'in'
+    void act({ op: 'git', want, from: shelf.git.wanted }, () => ({
+      text: want === 'in' ? 'Prototypes of this project are not kept out of its git any more.' : 'Prototypes of this project are kept out of its git.',
+      undo: { op: 'git', want: want === 'in' ? 'out' : 'in', from: want },
+    }))
+  }
+  return (
+    <div className="mt-auto flex min-w-0 items-start gap-2 border-t pt-2 text-xs">
+      <input id="git" type="checkbox" role="switch" className="mt-0.5 shrink-0" checked={git.on} disabled={busy || !git.can} aria-describedby="git-says" onChange={turn} />
+      <div className="min-w-0">
+        <label htmlFor="git">Keep in the project’s git</label>
+        <p id="git-says" className="text-muted-foreground [overflow-wrap:anywhere]">
+          {git.says}
+        </p>
+      </div>
+    </div>
   )
 }

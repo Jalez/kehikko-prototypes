@@ -44,9 +44,9 @@ describe('the storage boundary', () => {
     expect(found).toEqual([])
   })
 
-  test('the store builds its path with the protocol\'s helpers', () => {
-    const store = readFileSync(join(ROOT, 'store.ts'), 'utf8')
-    expect(store).toMatch(/\bmoduleDir\b/)
-    expect(store).toMatch(/\bmoduleFile\b/)
+  test('the folder is built with the protocol\'s helpers, and nothing spells it by hand', () => {
+    expect(readFileSync(join(ROOT, 'disk.ts'), 'utf8')).toMatch(/\bmoduleDir\(root, ID\)/)
+    const spelled = sources(ROOT).filter((file) => /\bjoin\([^)]*['"`]\.kehikot/.test(readFileSync(file, 'utf8')))
+    expect(spelled.map((file) => relative(ROOT, file))).toEqual([])
   })
 })

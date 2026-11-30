@@ -1,4 +1,4 @@
-# Example — notes for agents
+# Prototypes — notes for agents
 
 A Kehikot module: a program with its own server, page and MCP door that a
 Kehikot host frames in a container. The whole guide is
@@ -9,73 +9,56 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 
 | | |
 |---|---|
-| `manifest.ts` | Who the module is. `DECLARED`; the version is package.json's. |
-| `doors.ts` | Every door but the page: `/healthz`, `/mcp`, `/api/*`, the skills. Pure `answer()`; tests call it directly. |
-| `store.ts` | The only code that touches project data. |
-| `skills.ts`, `plugin/skills/<name>/SKILL.md` | The Claude Code skills offered, served with the real origin filled in. |
-| `src/header.ts`, `src/inbox.ts` | What goes in the container's header and in the Inbox: pure functions of state. |
-| `src/app.tsx` | The page. `Screen` renders from a plain `Host`, so tests need no host. |
-| `dev/stub-host.ts` | `bun run stub`: frames the module the way Kehikot does, for looking at it. |
+| `manifest.ts` | Who the module is. The version is package.json's. |
+| `doors.ts` | Every door but the page: `/healthz`, `/mcp`, `/api/*`. Pure `answer()`; tests call it directly. |
+| `store.ts` | What an agent may do (add, revise, read) and what a person may (rename, remove, put back). |
+| `disk.ts` | The folder, the lock, and how a file gets into it whole. The only place a path is built. |
+| `files.ts` | Reading the one file an agent names: inside the project, no link followed. |
+| `git.ts` | The folder's own `.gitignore`, and what git says about it. |
+| `record.ts`, `limits.ts`, `text.ts`, `shapes.ts` | The record's schema, every bound, words made safe, what the page is told. |
+| `fence.ts` | Nothing under a `.kehikot` folder is a file of this server; the page frames nothing. |
+| `src/` | The page. `Screen` renders from a plain `Host`, so tests need no host. |
 
 ## The rules
 
-- **Storage.** A project's data lives only under `<project>/.kehikot/<folder>/`,
-  built with the protocol's `moduleDir`/`moduleFile` in `store.ts`. No `data/`
-  folder, nothing under the home folder, nothing beside the code.
-  `test/storage-boundary.test.ts` and Kehikot's `check:storage` both fail on it.
-- **The header is the host's to draw.** Declare items (`src/header.ts`), handle
-  presses in one handler, own all the state, and declare the whole list again on
-  every change. It is one row at 380, 280 and 200 pixels: short labels (`LABEL_FIT`).
-- **A module's strings are text.** Labels, notes and reasons are drawn as text,
-  never as markup or links.
-- **Page-only writes.** Every write to `/api` carries the page's ticket
-  (`refuseTicket`); the MCP door only reads.
-- **Agents never press what is a person's.** `agents: true` goes only on a
-  harmless switch, toggle or jump; never on a run that writes, sends or
-  deletes, never on a `confirm` run.
-- **The Inbox is one record.** Report what needs the person with
-  `host.activity(items)`, whole, every time it changes; keep no list of
-  notices of your own.
-- **Ask only for what is called.** Each method needs its capability in
-  `declares.uses`; nothing else goes there.
-- **Kehikot says when it and the module do not fit.** Write no code for this.
-  From protocol 2.22.0 Kehikot compares the manifest (`declares.uses`, the
-  declarations, the protocol range) with its own protocol, and draws "<Module>
-  needs a newer Kehikot" or "<Module> needs an update" in the container, with
-  the button that fixes it. Keep `declares.uses` true, and the notice will be
-  too. A call the host is too old for comes back `host-too-old`; you may show
-  `FIT_SAYS.tooOld(since)` beside the control, after
-  `hostTooOld(error)` (`kehikot-module-protocol/client`).
-- **Plain language.** Every sentence a person reads says what happened and
-  what to do, in their words: no ids, codes or stack traces.
+- **No prototype is shown in the app.** Nothing of a copy is framed, embedded,
+  rendered or linked, with scripts off or on, before a press or after one
+  (`docs/step-0-measurements.md`). Showing one is a window of its own, the host's.
+- **No route answers a copy.** Its bytes leave only as JSON text in
+  `read_prototype`. The page is never given them. Never `text/html`.
+- **Never "no network".** The words for what a shown page can do are in
+  `docs/step-0-measurements.md`.
+- **Agents never delete.** No tool removes, renames, moves or makes room. At a
+  limit an agent is refused in words; only the person makes room.
+- **Every agent program, the same way.** The MCP door alone: no hook, no file
+  format and no tool schema that only one program reads.
+- **What is on disk is not believed.** A record another program wrote is parsed,
+  bounded and cleaned; one that cannot be read is kept as it is and counted.
+- **Words are text.** One line, no control or direction characters, quoted in an
+  answer to an agent, drawn as text in the page.
+- **A person's act says what they saw** (`from`, `newest`), so a second window's
+  older view changes nothing.
+- **Storage.** Only `<project>/.kehikot/prototypes/`. `test/storage-boundary.test.ts`
+  and Kehikot's `check:storage` both fail on anything else.
 
 ## Working on it
 
 ```
 bun test && bun run typecheck   # before every commit
-bun run check:door              # what the MCP door says about its tools
-bun run check:parts             # how the module follows the parts of an epic
-bun run stub                    # look at it, framed, without Kehikot
+bun run check:door && bun run check:parts && bun run check:addresses
+bun dev/tools.ts > notes/tools.json   # when a tool changed
 ```
 
-Write the test first. Starting `./run.sh` or `bun run dev` from a checkout
-registers that checkout with Kehikot on this computer when nothing else is
-registered under the id; `bun run stub` never does.
+Starting `./run.sh` or `bun run dev` from a checkout registers that checkout with
+Kehikot on this computer when nothing else is registered under the id; `bun run
+stub` never does.
 
 ## Releasing
 
 Kehikot installs and updates this module from its GitHub releases, not from `main`.
-Nobody tags by hand: merging the version bump is the release.
-
-1. Bump `version` in `package.json` (semver). It is the only place the version
-   is written: the manifest reads it.
-2. Write `notes/<version>.md`: what a person notices (see `notes/README.md`).
-3. Open a PR with both; merge it.
-4. On that push to `main`, `.github/workflows/release.yml` (the shared
-   `module-release.yml` in Jalez/kehikko-desktop) sees that `package.json`'s
-   version is newer than the latest `v*` tag and that the notes exist, creates
-   the annotated tag `v<version>` on the merge commit, checks the notes,
-   typechecks and tests, then publishes the release "Example <version>" in the
-   same run. A push that keeps the version releases nothing; a newer version
-   without notes fails the run. If a check fails nothing is published: fix it
-   in a PR with a newer version.
+A merge to `main` releases nothing until the owner asks for the first release:
+`.github/workflows/release.yml` runs on a `v*` tag or by hand (Actions › release ›
+Run workflow on `main`), which tags `package.json`'s version when it is newer than
+the latest tag and `notes/<version>.md` is there, then checks, builds and publishes
+"Prototypes <version>". The release that the owner asks for puts `branches: [main]`
+back, and from then on merging a version bump with its notes is the release.

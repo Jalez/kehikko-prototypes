@@ -3,7 +3,7 @@
  * WebKit, on stand-in servers: a host page framing a module and a neighbour the way Kehikot frames
  * them, and the module framing the copy the way the plan says. A measurement, not part of the module.
  *
- *     docs/step-0/on-bee.sh <run name>       # BROWSERS=webkit ONLY=freeze
+ *     dev/step-0/on-bee.sh <run name>       # BROWSERS=webkit ONLY=freeze
  *
  * It refuses to run outside PID and network namespaces of its own (`on-bee.sh` makes them): the pages
  * are hostile on purpose, and this script ends what it started by pid. Chromium runs with its own
