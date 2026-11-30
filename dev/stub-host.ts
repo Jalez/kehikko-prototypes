@@ -63,7 +63,10 @@ const page = `<!doctype html>
   var presses = 0;
   function say(line) { log.textContent = line + '\\n' + log.textContent; }
   function context() {
-    return { epic: 'try-the-module', project: ${JSON.stringify(PROJECT.split('/').pop())}, projectPath: ${JSON.stringify(PROJECT)},
+    var picked = parts.filter(function (p) { return p.picked; });
+    var path = [{ id: 'try-the-module', name: 'Try the module' }].concat(picked.length === 1 ? [{ id: picked[0].id, name: picked[0].heading }] : []);
+    var space = { id: path[path.length - 1].id, path: path, picked: picked.length > 1 ? picked.map(function (p) { return p.id; }) : [] };
+    return { space: space, epic: 'try-the-module', project: ${JSON.stringify(PROJECT.split('/').pop())}, projectPath: ${JSON.stringify(PROJECT)},
       theme: 'light', parts: parts, selection: [] };
   }
   function send(message) { frame.contentWindow.postMessage(message, '${MODULE}'); }

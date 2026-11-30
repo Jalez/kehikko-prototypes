@@ -2,8 +2,12 @@
 # a directory, and `node_modules/` would let the link be committed.
 node_modules
 
-# There is no build; Vite serves the page. A stray dist is a second, stale answer.
+# The build, made on the machine that runs it and served only while its stamp is
+# the commit checked out. A checked-in copy would be a second, stale answer.
 dist
+
+# Written by `build.ts` for the length of a build and taken away after.
+/index.html
 
 # What this module keeps while you try it on itself: never committed.
 .kehikot

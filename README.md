@@ -1,64 +1,43 @@
-# Example — a Kehikot module
+# Prototypes — a Kehikot module
 
-<!-- One paragraph: what a person gets from this module, in their words. Rewrite it when you make the module yours. -->
-Short notes about the epic you are working on, kept with the project and filed
-under the parts of the epic you had picked when you wrote them.
+The pages your agents make for you to look at (mock-ups, demos, reports), kept in
+the project with every version, and listed for the space you are in.
 
-- **Follows the parts you pick.** Pick parts in Kehikot's bar and Example shows
-  only the notes written under them; with none picked, the whole epic.
-- **Open notes wait in your Inbox.** Each open note of the epic is in Kehikot's
-  Inbox until you tick it off.
-- **View › Open notes / All notes.** One switch in the container's header.
-- **Agents read, you write.** An agent on the kehikko reads the notes with
-  `list_notes`; adding, finishing and removing are yours.
+- **Any agent can hand one in.** An agent on the kehikko hands in one HTML page
+  with `add_prototype`, from a file inside the project or as text. It is filed in
+  the space its conversation belongs to.
+- **Every version stays.** A changed page is a new version of the same prototype.
+  No version is dropped to make room for another.
+- **Agents add and read; you decide.** Only you rename and remove, in the page, and
+  each can be undone. What you remove can be put back for seven days.
+- **Nothing of a prototype runs inside Kehikot.** You see its title, note, size, who
+  handed it in and when. Showing one in a window of its own comes later
+  ([why](docs/step-0-measurements.md)).
+- **Out of git unless you say so.** One switch for the project.
 
-## Skills
+## Limits
 
-<!-- One bullet per skill: what typing it does. Only a person runs a skill. -->
-- **`/example`**: an agent reads the notes of this epic and tells you which are
-  still open. Offered in Kehikot's Settings › Skills like any module's.
+5 MB a page (1.5 MB as text), 30 versions of one prototype, 300 prototypes and
+250 MB a project, 20 pages in 10 minutes for one conversation and 60 for the
+project. Past one, the agent is told so in words.
 
 ## Data
 
-<!-- Every file this module keeps, and where. Only ever under .kehikot/<folder>/. -->
-- `<project>/.kehikot/example/notes.json` — the notes, with the epic and parts
-  each was written under.
-
-## Try it
-
-1. `bun install`, then `bun run stub`: the module, framed the way Kehikot frames
-   it, with a project, an epic and three parts to pick.
-2. Push the repository to GitHub, then in Kehikot: the modules list › **Install
-   from repository…** › `owner/repo`. Kehikot reads it with your own `gh`,
-   installs its newest release (or `main`, before the first), and starts it.
+- `<project>/.kehikot/prototypes/p-…/record.json` — one prototype: its title, its
+  space, and its versions with who handed each in and when.
+- `<project>/.kehikot/prototypes/p-…/<sha256>.html.txt` — the copies, each named by
+  its own bytes, and named so that nothing runs one as a page by accident.
+- `<project>/.kehikot/prototypes/.trash/` — what you removed, for seven days.
+- `<project>/.kehikot/prototypes/.gitignore` — the folder ignores itself until you
+  turn the switch. The project's own ignore rules are never changed.
 
 ## Development
 
 ```
-bun test               # the manifest, the doors, the store, the storage boundary, the header, the Inbox, the page
+bun test
 bun run typecheck
+bun run build          # the page serve.ts serves
 bun run stub           # look at it, framed, without Kehikot
 ```
 
-If the module needs a newer Kehikot than someone has, or is too old for theirs,
-Kehikot says so in the module's container, with the button that updates the right
-one. It works this out from the manifest, so there is nothing to write for it
-([Whether a module and a host fit](https://github.com/Jalez/kehikko-protocol/blob/main/docs/fit.md)).
-
 How it is built and released, and the rules a change keeps: [CLAUDE.md](CLAUDE.md).
-The whole guide: [Building a module](https://github.com/Jalez/kehikko-protocol/blob/main/docs/building-a-module.md).
-
-## Starting a module from this template
-
-This repository is a GitHub template. Make yours with
-`gh repo create <owner>/kehikko-<name> --template Jalez/kehikko-module-template --private --clone`
-(or `--public`), then, inside it:
-
-```
-bun install
-bun run rename <name>      # the id, the name, the data folder, the skill and a free port
-bun install && bun test
-```
-
-Or type `/kehikot-module` in Claude Code: Kehikot's own skill asks what the
-module is for, writes a one-page design with you, and builds it from here.
