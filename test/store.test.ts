@@ -201,11 +201,14 @@ describe('what is on disk is not believed', () => {
     bad('p-bbbbbbbbbb', JSON.stringify(good)) /* names another id */
     bad('p-cccccccccc', JSON.stringify({ ...good, id: 'p-cccccccccc', versions: [] }))
     bad('p-dddddddddd', JSON.stringify({ ...good, id: 'p-dddddddddd', versions: [{ ...(good.versions as object[])[0], file: '../../../secret.html.txt' }] }))
+    const first = (good.versions as { file: string }[])[0]!
+    /* Its bytes' name, and then out of the folder. */
+    bad('p-ffffffffff', JSON.stringify({ ...good, id: 'p-ffffffffff', versions: [{ ...first, file: `${first.file.slice(0, 32)}/../../../../secret.html.txt` }] }))
     writeFileSync(join(folder(project), 'p-eeeeeeeeee'), 'a file')
     bad('not-ours', 'x')
     const listed = value(list(project))
     expect(listed.records.map((one) => one.id)).toEqual([id])
-    expect(listed.unreadable.sort()).toEqual(['p-aaaaaaaaaa', 'p-bbbbbbbbbb', 'p-cccccccccc', 'p-dddddddddd', 'p-eeeeeeeeee'])
+    expect(listed.unreadable.sort()).toEqual(['p-aaaaaaaaaa', 'p-bbbbbbbbbb', 'p-cccccccccc', 'p-dddddddddd', 'p-eeeeeeeeee', 'p-ffffffffff'])
     expect(error(revise(project, 'p-aaaaaaaaaa', 'x', given()))).toBe(UNREADABLE)
     expect(error(remove(project, 'p-aaaaaaaaaa', 1))).toBe(UNREADABLE)
     expect(readFileSync(join(folder(project), 'p-aaaaaaaaaa', 'record.json'), 'utf8')).toBe('{')
@@ -460,6 +463,20 @@ describe('what a person does', () => {
     value(forget(project, one))
     expect(value(list(project)).removed.map((entry) => entry.id)).toEqual([two])
     for (const id of [one, '../..', '..', 't-../../../../x', null, {}]) expect(error(forget(project, id))).toContain('any more')
+  })
+
+  test('a removal is named by its id alone: no path to one, and not a folder that says it is one', () => {
+    const project = here.project()
+    const { id } = made(project)
+    const { trash } = value(remove(project, made(project, { title: 'two' }).id, 1))
+    const entry = readFileSync(join(folder(project), '.trash', trash, 'entry.json'))
+    writeFileSync(join(folder(project), 'entry.json'), entry)
+    for (const named of ['..', `../.trash/${trash}`, `./${trash}`, `${trash}/`, `x/../${trash}`]) {
+      expect(error(forget(project, named))).toContain('any more')
+      expect(error(putBack(project, named))).toContain('any more')
+    }
+    expect(existsSync(join(folder(project), id, 'record.json'))).toBe(true)
+    expect(value(list(project)).removed).toHaveLength(1)
   })
 
   test('seven days, and not so many: the rest is swept, the newest never at once', () => {
