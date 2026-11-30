@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run hostile.mjs on bee, from this Mac, and bring its numbers back:
 #
-#     DEPS=<folder with node_modules> BROWSERS=webkit ONLY=freeze docs/step-0/on-bee.sh <name> <out folder>
+#     DEPS=<folder with node_modules> BROWSERS=webkit ONLY=freeze dev/step-0/on-bee.sh <name> <out folder>
 #
 # Browsers never start on the person's Mac. Everything goes into one run directory under
 # ~/kehikko-ci/runs/, removed by a trap. The browsers run in user, network, PID and mount namespaces of

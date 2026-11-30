@@ -23,6 +23,7 @@ export function One({ one, open, busy, outside, onOpen, act }: { one: PrototypeV
           <span className="max-w-full font-medium [overflow-wrap:anywhere]" title={one.title}>
             <span aria-hidden>{open ? '▾ ' : '▸ '}</span>
             {one.title}
+            <span className="sr-only">, </span>
           </span>
           <span className="text-muted-foreground max-w-full text-xs [overflow-wrap:anywhere]">
             {versions} · {sizeSaid(newest.bytes)} · {whenSaid(newest.at)} · {whoSaid(newest)}

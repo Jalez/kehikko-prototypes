@@ -60,10 +60,10 @@ describe('handing in', () => {
 
   test('words are one line, cleaned, and refused when too long or not text', () => {
     const project = here.project()
-    const done = made(project, { title: ' A\n\ttitle ‮reversed​ \u{E0041}', note: '\u0000\u001b[31mred' })
+    const done = made(project, { title: ' A\n\ttitle \u202ereversed\u200b \u{E0041}', note: '\u0000\u001b[31mred' })
     expect(value(read(project, done.id)).title).toBe('A title reversed')
     expect(value(read(project, done.id)).versions[0]!.note).toBe('[31mred')
-    expect(error(add(project, given({ title: '   ​ ' })))).toContain('title')
+    expect(error(add(project, given({ title: '   \u200b ' })))).toContain('title')
     expect(error(add(project, given({ title: undefined })))).toContain('title')
     expect(error(add(project, given({ title: ['a'] })))).toContain('are text')
     expect(error(add(project, given({ title: 'x'.repeat(TITLE_MAX + 1) })))).toContain('title')

@@ -2,8 +2,8 @@
 
 Measured 2026-11-30, before any module code. A page that means harm is shown the way the plan
 says a kept copy is shown, and tries everything. The numbers are in
-[`step-0/results.json`](step-0/results.json), the pages and the drive in
-[`step-0/hostile.mjs`](step-0/hostile.mjs), and how it was run in [`step-0/on-bee.sh`](step-0/on-bee.sh).
+[`dev/step-0/results.json`](../dev/step-0/results.json), the pages and the drive in
+[`dev/step-0/hostile.mjs`](../dev/step-0/hostile.mjs), and how it was run in [`dev/step-0/on-bee.sh`](../dev/step-0/on-bee.sh).
 
 ## What it decides
 

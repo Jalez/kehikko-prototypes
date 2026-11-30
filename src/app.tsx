@@ -128,7 +128,7 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
   const standing = host.workingScope === 'project' ? null : (host.space ?? (host.epic ? [{ id: host.epic }] : null))
   const under = all.filter((one) => spaceWithin(standing, where(one)))
   /* An older host says parts and no space: the same list, narrowed by the protocol's one rule. */
-  const { shown: here } = focus.narrow(under, (one) => (where(one)[1] ? [{ part: where(one)[1]! }] : { whole: true }), { noun: 'prototype', keep: (one) => one.id === open })
+  const { shown: here } = focus.narrow(under, (one) => ({ part: where(one)[1] ?? null }), { noun: 'prototype', keep: (one) => one.id === open })
   const shown = everywhere ? all : here
   const elsewhere = all.length - here.length
 
