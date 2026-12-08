@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { inSubtree, spaceIdsOf, type SpaceLike } from 'kehikot-module-protocol'
-import { Cover, coverFor, useFocus, useServerStanding } from 'kehikot-module-protocol/client/react'
+import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 
 import { Button } from '@/components/ui/button'
 import { One } from '@/one'
@@ -108,7 +108,7 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
   }, [api, projectPath, reread])
 
   /* Where the person went: what was open was about the place before. */
-  const place = JSON.stringify([host.space?.path.map((step) => step.id) ?? null, host.space?.picked ?? [], host.epic, host.parts.filter((part) => part.picked).map((part) => part.id)])
+  const place = JSON.stringify([host.space?.path.map((step) => step.id) ?? null, host.space?.picked ?? []])
   useEffect(() => {
     setOpen(null)
   }, [place])
@@ -144,13 +144,11 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
     heading.current?.focus()
   }
 
-  const focus = useFocus(host)
   const all = useMemo(() => shelf?.prototypes ?? [], [shelf])
-  /* Root (no space) is a space like any other: it holds every one. */
-  const standing: SpaceLike | null = host.space ?? (host.epic ? [host.epic] : null)
-  const under = all.filter((one) => inSubtree(standing, where(one)))
-  /* An older host says parts and no space: the same list, narrowed by the protocol's one rule. */
-  const { shown } = focus.narrow(under, (one) => ({ part: where(one)[1] ?? null }), { noun: 'prototype', keep: (one) => one.id === open })
+  /* One rule: the space the host says, and everything under it (`inSubtree`, picked children included). No space said
+     (Root, or a host that says none) is Root, a space like any other: it holds every one. */
+  const standing: SpaceLike | null = host.space
+  const shown = all.filter((one) => inSubtree(standing, where(one)))
   const elsewhere = all.length - shown.length
   const groups = groupsOf(shown, standing)
 

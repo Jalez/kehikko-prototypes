@@ -149,8 +149,12 @@ describe('what is here', () => {
     expect(titles()).toEqual(['In the project', 'In auth', 'In login', 'Under login', 'Deep under', 'In billing'])
     expect(headings()).toEqual([['Auth', '0.75rem'], ['Auth › Login', '1.5rem'], ['Auth › Login › Errors', '2.25rem'], ['Auth › Login › Errors › Timeout', '3rem'], ['Billing › Login', '1.5rem']])
     expect(screen.getByTestId('count').textContent).toBe('6 here')
-    /* A host that says an epic and parts, and no space. */
-    drawn.rerender(<Screen host={host({ space: null })} api={api} />)
+    /* A host that says an epic and parts and no space is Root too: one rule, no narrowing by parts. */
+    drawn.rerender(<Screen host={host({ space: null, epic: 'auth', parts: [part('login', true), part('errors')] })} api={api} />)
+    expect(titles()).toEqual(['In the project', 'In auth', 'In login', 'Under login', 'Deep under', 'In billing'])
+    expect(screen.getByTestId('count').textContent).toBe('6 here')
+    /* Picked children of a space are that space's rule (`inSubtree`), at any depth. */
+    drawn.rerender(<Screen host={host({ space: { id: 'auth', path: [LOGIN[0]!], picked: ['login'] }, parts: [] })} api={api} />)
     expect(titles()).toEqual(['In login', 'Under login', 'Deep under'])
   })
 
