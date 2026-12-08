@@ -19,7 +19,7 @@ const space = (...path: { id: string; name: string }[]): Space => ({ id: path.at
 const part = (id: string, picked = false): EpicPart => ({ id, heading: id, refs: [], picked })
 
 function host(over: Partial<Host> = {}): Host {
-  return { where: 'hosted', project: 'Thesis', projectPath: '/work/thesis', epic: 'auth', workingScope: 'part', parts: [part('login', true), part('errors')], space: space(...LOGIN), ...over }
+  return { where: 'hosted', project: 'Thesis', projectPath: '/work/thesis', epic: 'auth', parts: [part('login', true), part('errors')], space: space(...LOGIN), ...over }
 }
 
 const version = (over: Partial<VersionView> = {}): VersionView => ({ n: 1, title: 'Login mock', note: '', bytes: 12_000, at: '2026-11-30T10:00:00.000Z', agent: 'Ada', kehikko: 'Main', placed: true, from: null, copy: 'kept', ...over })
@@ -112,35 +112,46 @@ describe('what is here', () => {
     expect(screen.getByTestId('count').textContent).toBe('None here')
   })
 
-  test('the space the person stands in, the count elsewhere, and all of it on a press', async () => {
+  test('a space shows its own and every space under it, nested like the tree; Root shows every one', async () => {
+    const DEEP = [...LOGIN, { id: 'errors', name: 'Errors' }, { id: 'timeout', name: 'Timeout' }]
+    /* As the server sends them: in the tree's order. */
     const { api } = server(
       shelfOf({
         prototypes: [
+          proto('p-eeeeeeeeee', 'In the project', { space: null }),
+          proto('p-cccccccccc', 'In auth', { space: LOGIN.slice(0, 1) }),
           proto('p-aaaaaaaaaa', 'In login'),
           proto('p-bbbbbbbbbb', 'Under login', { space: [...LOGIN, { id: 'errors', name: 'Errors' }] }),
-          proto('p-cccccccccc', 'In auth', { space: LOGIN.slice(0, 1) }),
+          proto('p-ffffffffff', 'Deep under', { space: DEEP }),
           proto('p-dddddddddd', 'In billing', { space: [{ id: 'billing', name: 'Billing' }, { id: 'login', name: 'Login' }] }),
-          proto('p-eeeeeeeeee', 'In the project', { space: null }),
         ],
       }),
     )
     const drawn = render(<Screen host={host()} api={api} />)
     await row(/In login/)
-    const titles = () => screen.getAllByRole('button').map((one) => one.textContent ?? '').filter((text) => /In |Under /.test(text)).map((text) => /(In \w+|Under \w+|In the project)/.exec(text)![0])
-    expect(titles()).toEqual(['In login', 'Under login'])
-    expect(screen.getByTestId('count').textContent).toBe('2 here · 3 elsewhere in the project')
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
-    expect(titles()).toHaveLength(5)
-    expect(screen.getByTestId('count').textContent).toBe('5 in the project')
-    /* Standing somewhere else is a new question. */
-    drawn.rerender(<Screen host={host({ space: space(LOGIN[0]!), parts: [part('login')] })} api={api} />)
-    expect(titles()).toEqual(['In login', 'Under login', 'In auth'])
-    drawn.rerender(<Screen host={host({ space: null, epic: null, parts: [], workingScope: 'project' })} api={api} />)
-    expect(titles()).toHaveLength(5)
+    const titles = () => screen.getAllByRole('button').map((one) => one.textContent ?? '').filter((text) => /In |Under |Deep /.test(text)).map((text) => /(In the project|In \w+|Under \w+|Deep under)/.exec(text)![0])
+    const headings = () => screen.queryAllByTestId('group').map((one) => [one.textContent, one.parentElement!.style.paddingLeft])
+    /* Depth 2: its own first, with no heading, then each space under it, as deep as it is. */
+    expect(titles()).toEqual(['In login', 'Under login', 'Deep under'])
+    expect(headings()).toEqual([['Errors', '0.75rem'], ['Errors › Timeout', '1.5rem']])
+    expect(screen.getByTestId('count').textContent).toBe('3 here · 3 elsewhere in the project')
     expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull()
+    /* Depth 1: the same rule. */
+    drawn.rerender(<Screen host={host({ space: space(LOGIN[0]!), parts: [part('login')] })} api={api} />)
+    expect(titles()).toEqual(['In auth', 'In login', 'Under login', 'Deep under'])
+    expect(headings().map(([name]) => name)).toEqual(['Login', 'Login › Errors', 'Login › Errors › Timeout'])
+    /* Depth 3. */
+    drawn.rerender(<Screen host={host({ space: space(...DEEP.slice(0, 3)), parts: [] })} api={api} />)
+    expect(titles()).toEqual(['Under login', 'Deep under'])
+    expect(headings()).toEqual([['Timeout', '0.75rem']])
+    /* Root: every one, the project's own first, each space as deep as it is. */
+    drawn.rerender(<Screen host={host({ space: null, epic: null, parts: [] })} api={api} />)
+    expect(titles()).toEqual(['In the project', 'In auth', 'In login', 'Under login', 'Deep under', 'In billing'])
+    expect(headings()).toEqual([['Auth', '0.75rem'], ['Auth › Login', '1.5rem'], ['Auth › Login › Errors', '2.25rem'], ['Auth › Login › Errors › Timeout', '3rem'], ['Billing › Login', '1.5rem']])
+    expect(screen.getByTestId('count').textContent).toBe('6 here')
     /* A host that says an epic and parts, and no space. */
     drawn.rerender(<Screen host={host({ space: null })} api={api} />)
-    expect(titles()).toEqual(['In login', 'Under login'])
+    expect(titles()).toEqual(['In login', 'Under login', 'Deep under'])
   })
 
   test('it follows the place: nothing of the one before is left behind', async () => {
@@ -193,7 +204,7 @@ describe('words are text', () => {
         removed: [{ id: 't-aaaaaaaaaa', kind: 'prototype', title: hostile, at: 'not a time', versions: 0 }],
       }),
     )
-    render(<Screen host={host({ space: null, epic: null, parts: [], workingScope: 'project' })} api={api} />)
+    render(<Screen host={host({ space: null, epic: null, parts: [] })} api={api} />)
     fireEvent.click(await row(/onerror/))
     expect(document.querySelectorAll('img, script, a, iframe, style[data-x]')).toHaveLength(0)
     expect(document.body.textContent!.split('<img src=x').length).toBeGreaterThan(5)

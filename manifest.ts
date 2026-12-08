@@ -4,7 +4,8 @@ import pkg from './package.json'
 
 /*
  * Who this module is. The id never changes: it names the folder the data is kept in
- * (`<project>/.kehikot/prototypes/`).
+ * (`modules/prototypes/` in each space's folder; `<project>/.kehikot/prototypes/` before the
+ * project moved to the tree of spaces).
  */
 export const ID = 'kehikot.prototypes'
 /** The module's version: package.json's, the one place it is written. A release is tagged with it. */
@@ -22,7 +23,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
   version: VERSION,
   /* The format of what this module keeps under `.kehikot/`. Raise it only in
      the release that first writes data an older release cannot read. */
-  dataVersion: 1,
+  dataVersion: 2,
   summary: 'The pages your agents make for a space, such as mock-ups, demos and reports, kept in the project with every version.',
   tags: ['review', 'planning', 'agents'],
   icon: 'lucide:layout-dashboard',
@@ -34,23 +35,22 @@ export const MANIFEST: Manifest = manifestSchema.parse({
     'When you make something to look at as a web page (mock-up, demo, report), hand it in with add_prototype so the person finds it in this space; a new try is add_version.',
   absentSays: 'If you make an HTML mock-up or demo, suggest adding Prototypes to this kehikko so it is kept with the space.',
   entry: '/app',
-  modes: [
-    { id: 'space', label: 'Space', scope: 'part', scopeSays: 'the prototypes of this space and the spaces in it' },
-    { id: 'epic', label: 'Top space', scope: 'epic', scopeSays: 'the prototypes of the whole top-level space' },
-    { id: 'project', label: 'Project', scope: 'project', scopeSays: 'every prototype of the project' },
-  ],
+  /* One mode: a space shows its own prototypes and its whole subtree's, at every depth, and Root shows every one, so
+     no mode for the top-level space or the project is needed. */
+  modes: [{ id: 'space', label: 'Space', scope: 'part', scopeSays: 'the prototypes of this space and every space in it' }],
   mcp: {
     url: '/mcp',
     transport: 'http',
     about: 'Hand the person a prototype (one HTML page), add a version, and read back what is kept.',
   },
   extensions: { emits: [], consumes: [] },
-  /* parts: a prototype belongs to the space it was handed in from, and the list narrows to the space picked. */
+  /* parts: a prototype belongs to the space it was handed in from, and a space shows its own and every space's under it. */
   reacts: ['parts'],
   declares: {
     protocol: `>=${PROTOCOL} <${PROTOCOL + 1}`,
-    /* Nothing of the host's is called yet: the page reads the context it is told and its own server. */
-    uses: [],
+    /* spaces:read for `spaces.tree`: on the tree of spaces, which space keeps which prototypes, and the space an
+       agent names. */
+    uses: ['spaces:read'],
     /* This module keeps material and takes writes: the host frames it on its real origin. */
     storage: true,
     prompt: false,
@@ -62,6 +62,7 @@ export const MANIFEST: Manifest = manifestSchema.parse({
         title: 'Where they come from',
         points: [
           'Any agent on this kehikko can hand in one HTML page. It is filed in the space its conversation belongs to.',
+          'A space shows its own prototypes and, under them, those of each space inside it, nested like the tree. Root shows every one.',
           'A changed page is a new version of the same prototype. The older versions stay.',
           'Agents can add and read. Only you rename and remove.',
         ],

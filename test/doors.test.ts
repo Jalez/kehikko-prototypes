@@ -193,13 +193,15 @@ describe('an agent revises', () => {
 })
 
 describe('an agent reads', () => {
-  test('its space and the ones in it, or all', async () => {
+  test('its space and the ones in it, another space, or Root', async () => {
     await tool('add_prototype', { title: 'In login', html: PAGE }, at('a'))
     await tool('add_prototype', { title: 'In billing', html: PAGE }, at('elsewhere'))
     const said = (await tool('list_prototypes', {}, at('a'))).text
     expect(said).toContain('"In login"')
     expect(said).not.toContain('In billing')
-    expect(said).toContain('1 in other spaces of the project')
+    expect(said).toContain('1 in other spaces of the project: pass space "/" for all of it.')
+    expect((await tool('list_prototypes', { space: '/' }, at('a'))).text).toContain('"In billing"')
+    /* The older `all` is Root too. */
     expect((await tool('list_prototypes', { all: true }, at('a'))).text).toContain('"In billing"')
     expect((await tool('list_prototypes', { project })).text).toContain('"In billing"')
   })
@@ -493,7 +495,7 @@ describe('the person’s acts, through the page’s door', () => {
 
   test('a restart: a new process reads the same shelf', async () => {
     const id = idIn((await tool('add_prototype', { title: 'A', html: PAGE }, at('a'))).text)
-    const script = `import { list } from ${JSON.stringify(join(import.meta.dirname, '..', 'store.ts'))}; const l = list(${JSON.stringify(project)}); console.log(JSON.stringify(l.value.records.map((r) => [r.id, r.title, r.conversation])))`
+    const script = `import { list } from ${JSON.stringify(join(import.meta.dirname, '..', 'store.ts'))}; const l = list(${JSON.stringify(project)}); console.log(JSON.stringify(l.value.records.map(({ record: r }) => [r.id, r.title, r.conversation])))`
     const run = Bun.spawnSync([process.execPath, '-e', script])
     expect(JSON.parse(run.stdout.toString())).toEqual([[id, 'A', 'conv-a']])
   })

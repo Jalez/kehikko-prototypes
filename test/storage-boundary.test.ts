@@ -45,7 +45,11 @@ describe('the storage boundary', () => {
   })
 
   test('the folder is built with the protocol\'s helpers, and nothing spells it by hand', () => {
-    expect(readFileSync(join(ROOT, 'disk.ts'), 'utf8')).toMatch(/\bmoduleDir\(root, ID\)/)
+    /* Root's folder and each space's, by the protocol's own rules: the flat one before the tree, and the tree's after. */
+    const shelves = readFileSync(join(ROOT, 'shelves.ts'), 'utf8')
+    expect(shelves).toMatch(/\brootModuleSpace\(root\.value, ID\)/)
+    expect(shelves).toMatch(/\bmoduleDir\(root\.value, ID, node\.ids\)/)
+    expect(shelves).toMatch(/\bensureModuleDir\(shelf\.root, ID, ids\)/)
     const spelled = sources(ROOT).filter((file) => /\bjoin\([^)]*['"`]\.kehikot/.test(readFileSync(file, 'utf8')))
     expect(spelled.map((file) => relative(ROOT, file))).toEqual([])
   })

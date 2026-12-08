@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { DoorPlace } from 'kehikot-module-protocol'
+import { SERVER_ASK_PATH, type DoorPlace } from 'kehikot-module-protocol'
 
 import { ASK, answer } from '../doors.ts'
+import type { TreeAt } from '../shelves.ts'
 import type { HandIn } from '../store.ts'
 
 /** A scratch folder, gone at the end. */
@@ -55,13 +56,21 @@ export function placeOf(project: string, name: string, over: Partial<DoorPlace> 
   }
 }
 
-/** A host that holds these projects and knows these places. The door asks it, never a real one. */
-export function hostOf(projects: () => readonly string[], places: () => readonly DoorPlace[] = () => []): void {
+/**
+ * A host that holds these projects and knows these places, and answers `spaces.tree` with `tree` (a host that has
+ * no tree to say, by default). The door asks it, never a real one.
+ */
+export function hostOf(projects: () => readonly string[], places: () => readonly DoorPlace[] = () => [], tree: () => TreeAt | null = () => null): void {
   ASK.options = {
     env: { KEHIKOT_ORIGINS: 'http://127.0.0.1:1' },
     keepMs: 0,
-    fetch: (async (input: string | URL | Request) => {
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input))
+      if (url.pathname === SERVER_ASK_PATH) {
+        const asked = JSON.parse(String(init?.body ?? '{}')) as { method?: string }
+        const now = tree()
+        return Response.json(asked.method === 'spaces.tree' && now ? { ok: true, data: { tree: now.tree, holds: now.holds } } : { ok: false, reason: 'refused', error: 'No tree here.' })
+      }
       if (url.pathname === '/host/is-project') {
         const path = url.searchParams.get('path')
         return Response.json(projects().includes(path ?? '') ? { ok: true, project: true, path } : { ok: true, project: false })
@@ -83,3 +92,14 @@ export async function tool(name: string, args: Record<string, unknown>, query = 
 
 export const idIn = (text: string): string => /p-[a-z0-9]{10}/.exec(text)![0]
 export const tokenIn = (text: string): string => /token: (\S+)/.exec(text)![1]!
+
+/** A project the host has moved to the tree: Root's switch, and a folder for each space, as the host makes them. */
+export function onTree(dir: string, spaces: readonly (readonly string[])[]): string {
+  mkdirSync(join(dir, '.kehikot', 'modules', 'host'), { recursive: true })
+  writeFileSync(join(dir, '.kehikot', 'modules', 'host', 'space.json'), '{}')
+  for (const ids of spaces) mkdirSync(join(dir, '.kehikot', ...ids.flatMap((id) => ['spaces', id])), { recursive: true })
+  return dir
+}
+
+/** A space's folder for this module, as the tree spells it. */
+export const spaceFolder = (project: string, ...ids: string[]): string => join(project, '.kehikot', ...ids.flatMap((id) => ['spaces', id]), 'modules', 'prototypes')

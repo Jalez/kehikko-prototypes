@@ -7,9 +7,9 @@ import { ID } from '../../manifest.ts'
 
 /**
  * What the screen needs from the host: a plain object, so a screen renders in a test without one. `space` is the
- * space the person stands in, or null (no space open, the whole project, an older host).
+ * space the person stands in, or null (Root, the whole project, or an older host).
  */
-export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'epic' | 'workingScope'> {
+export interface Host extends Pick<ProtocolHost, 'where' | 'project' | 'projectPath' | 'epic'> {
   parts: readonly EpicPart[]
   space: Space | null
 }
@@ -22,7 +22,6 @@ export function useKehikot(): Host {
       project: host.project,
       projectPath: host.projectPath,
       epic: host.epic,
-      workingScope: host.workingScope,
       parts: host.parts,
       space: host.context?.space ?? null,
     }),

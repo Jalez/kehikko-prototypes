@@ -16,11 +16,9 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 
-import { kehikotDir, moduleDir, within } from 'kehikot-module-protocol'
-
-import { ID } from './manifest.ts'
+import { kehikotDir, within } from 'kehikot-module-protocol'
 
 /**
  * The folder this module writes and how a file gets into it. Nothing here knows what a prototype is.
@@ -66,30 +64,32 @@ export function look(path: string) {
 /** A folder that is really there, and not a link to one. */
 export const isFolder = (path: string): boolean => look(path)?.isDirectory() === true
 
-export interface Shelf {
-  /** The project's real path. */
-  root: string
-  /** `<project>/.kehikot/prototypes`. It may not be there yet. */
-  dir: string
-}
-
-/** The folder for one project, checked to be inside it; `make` creates it, one level at a time. */
-export function shelf(projectPath: string | null | undefined, make = false): Result<Shelf> {
+/** The project's real path, checked to be a folder named by its absolute path. */
+export function projectRoot(projectPath: string | null | undefined): Result<string> {
   const raw = typeof projectPath === 'string' ? projectPath.trim() : ''
   if (!raw) return no(NO_PROJECT)
   if (!isAbsolute(raw)) return no('The project has to be named by its absolute folder.')
-  let root: string
   try {
-    root = realpathSync(raw)
-    if (!statSync(root).isDirectory()) return no('That project is not a folder.')
+    const root = realpathSync(raw)
+    return statSync(root).isDirectory() ? yes(root) : no('That project is not a folder.')
   } catch {
     return no('That project’s folder is not on this computer.')
   }
-  const dir = moduleDir(root, ID)!
+}
+
+/**
+ * A folder of this module's, checked to be inside the project at every level from `.kehikot` down, none a link;
+ * `make` creates what is missing, one level at a time. Not there and not made is fine: nothing is kept yet.
+ */
+export function folderIn(root: string, dir: string, make = false): Result<null> {
+  const base = kehikotDir(root)!
+  const rest = relative(base, dir)
+  if (rest.startsWith('..') || isAbsolute(rest)) return no('This module’s folder is not inside the project’s .kehikot. Nothing is read or written through it.')
+  const levels = [base, ...rest.split(sep).filter(Boolean).map((_, at, all) => join(base, ...all.slice(0, at + 1)))]
   try {
-    for (const level of [kehikotDir(root)!, dir]) {
+    for (const level of levels) {
       let there = look(level)
-      if (!there && !make) return yes({ root, dir })
+      if (!there && !make) return yes(null)
       if (!there) {
         mkdirSync(level)
         there = look(level)
@@ -101,7 +101,7 @@ export function shelf(projectPath: string | null | undefined, make = false): Res
   } catch (error) {
     return no(diskSaid(error))
   }
-  return yes({ root, dir })
+  return yes(null)
 }
 
 /** The one call that puts bytes on disk, so a test can fill the disk. */

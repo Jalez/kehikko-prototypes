@@ -6,7 +6,7 @@ import { BUSY, CANNOT_WRITE, DISK, DISK_FULL } from '../disk.ts'
 import { IN, OUT } from '../git.ts'
 import { NOTE_MAX, PAGE_MAX, PROTOTYPES_MAX, RATE_CALLER, RATE_MS, RATE_PROJECT, TITLE_MAX, TRASH_MAX, TRASH_MS, VERSIONS_MAX } from '../limits.ts'
 import { COPY_SHAPE, ID_SHAPE } from '../record.ts'
-import { NOT_THERE, NOT_YOURS, UNREADABLE, add, copy, copyState, forget, list, putBack, read, remove, removeOlder, rename, revise, sweep, type Added } from '../store.ts'
+import { NOT_THERE, NOT_YOURS, UNREADABLE, add, copy, copyState, forget, found, list, putBack, read, remove, removeOlder, rename, revise, sweep, type Added } from '../store.ts'
 import { given, page, scratch } from './shelf.ts'
 import type { Result } from '../disk.ts'
 
@@ -25,6 +25,7 @@ const value = <T>(result: Result<T>): T => {
 }
 const error = (result: Result<unknown>): string => (result.ok ? '(done)' : result.error)
 const made = (project: string, over = {}): Added => value(add(project, given(over)))
+const heldOf = (project: string, id: string) => value(found(project, id))
 const HOUR = 3_600_000
 const tree = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort()
 
@@ -85,7 +86,7 @@ describe('revising', () => {
     const record = value(read(project, id))
     expect(record.versions.map((one) => one.n)).toEqual([1, 2, 3])
     expect(record.title).toBe('Login mock')
-    for (const version of record.versions) expect(copy(project, id, version).state).toBe('kept')
+    for (const version of record.versions) expect(copy(heldOf(project, id), version).state).toBe('kept')
     /* Version 3 is version 1's bytes: one file. */
     expect(record.versions[2]!.file).toBe(record.versions[0]!.file)
     expect(readdirSync(join(folder(project), id)).filter((name) => COPY_SHAPE.test(name))).toHaveLength(2)
@@ -96,9 +97,9 @@ describe('revising', () => {
     const { id } = made(project)
     const version = value(read(project, id)).versions[0]!
     rmSync(join(folder(project), id, version.file))
-    expect(copyState(project, id, version)).toBe('missing')
+    expect(copyState(heldOf(project, id), version)).toBe('missing')
     expect(value(revise(project, id, null, given()))).toMatchObject({ n: 1, unchanged: true })
-    expect(copy(project, id, version).state).toBe('kept')
+    expect(copy(heldOf(project, id), version).state).toBe('kept')
   })
 
   test('another conversation needs the token, and no place is nobody in particular', () => {
@@ -172,7 +173,7 @@ describe('limits', () => {
     for (let n = 0; n < RATE_CALLER; n += 1) value(add(project, given({ title: `t${n}`, by: by('a') }), now))
     /* Nothing is held in memory, so this is what a new process says. */
     expect(error(add(project, given({ title: 'x', by: by('a') }), now))).toContain(`at most ${RATE_CALLER} pages in 10 minutes from one conversation. Try again in 10 minutes`)
-    expect(error(revise(project, value(list(project)).records[0]!.id, null, given({ bytes: page('<p>n'), by: by('a') }), now))).toContain('at most')
+    expect(error(revise(project, value(list(project)).records[0]!.record.id, null, given({ bytes: page('<p>n'), by: by('a') }), now))).toContain('at most')
     for (let n = 0; n < RATE_CALLER; n += 1) value(add(project, given({ title: `n${n}`, by: by(null) }), now))
     expect(error(add(project, given({ title: 'x', by: by(null) }), now))).toContain('no place')
     for (let n = 0; n < RATE_PROJECT - 2 * RATE_CALLER; n += 1) value(add(project, given({ title: `b${n}`, by: by('b') }), now))
@@ -207,7 +208,7 @@ describe('what is on disk is not believed', () => {
     writeFileSync(join(folder(project), 'p-eeeeeeeeee'), 'a file')
     bad('not-ours', 'x')
     const listed = value(list(project))
-    expect(listed.records.map((one) => one.id)).toEqual([id])
+    expect(listed.records.map((one) => one.record.id)).toEqual([id])
     expect(listed.unreadable.sort()).toEqual(['p-aaaaaaaaaa', 'p-bbbbbbbbbb', 'p-cccccccccc', 'p-dddddddddd', 'p-eeeeeeeeee', 'p-ffffffffff'])
     expect(error(revise(project, 'p-aaaaaaaaaa', 'x', given()))).toBe(UNREADABLE)
     expect(error(remove(project, 'p-aaaaaaaaaa', 1))).toBe(UNREADABLE)
@@ -233,14 +234,14 @@ describe('what is on disk is not believed', () => {
     const version = value(read(project, id)).versions[0]!
     const file = join(folder(project), id, version.file)
     writeFileSync(file, page().toString().replace('Login', 'L0gin'))
-    expect(copyState(project, id, version)).toBe('kept')
-    expect(copy(project, id, version)).toEqual({ state: 'changed', bytes: null })
+    expect(copyState(heldOf(project, id), version)).toBe('kept')
+    expect(copy(heldOf(project, id), version)).toEqual({ state: 'changed', bytes: null })
     writeFileSync(file, 'x')
-    expect(copyState(project, id, version)).toBe('changed')
+    expect(copyState(heldOf(project, id), version)).toBe('changed')
     rmSync(file)
     writeFileSync(join(here.home, 'secret'), page())
     symlinkSync(join(here.home, 'secret'), file)
-    expect(copy(project, id, version).bytes).toBeNull()
+    expect(copy(heldOf(project, id), version).bytes).toBeNull()
   })
 
   test('a folder that is a link is not read or written through, at any level', () => {
@@ -319,7 +320,7 @@ describe('a disk that says no', () => {
     const project = here.project()
     DISK.write = (fd, bytes, at) => write(fd, bytes.subarray(0, Math.min(bytes.length, at + 7)), at)
     const { id } = made(project)
-    expect(copy(project, id, value(read(project, id)).versions[0]!).state).toBe('kept')
+    expect(copy(heldOf(project, id), value(read(project, id)).versions[0]!).state).toBe('kept')
   })
 
   test.skipIf(root)('a folder that may not be written: said, and reading still works', () => {
@@ -375,7 +376,7 @@ describe('one writer at a time', () => {
     const record = value(read(project, id))
     expect(record.versions.map((one) => one.n)).toEqual(Array.from({ length: 13 }, (_, n) => n + 1))
     expect(new Set(record.versions.map((one) => one.sha256)).size).toBe(13)
-    for (const version of record.versions) expect(copy(project, id, version).state).toBe('kept')
+    for (const version of record.versions) expect(copy(heldOf(project, id), version).state).toBe('kept')
   })
 })
 
@@ -423,13 +424,13 @@ describe('what a person does', () => {
     value(revise(project, id, null, given()))
     const { trash } = value(removeOlder(project, id, 3))
     expect(value(read(project, id)).versions.map((one) => one.n)).toEqual([3])
-    expect(copy(project, id, value(read(project, id)).versions[0]!).state).toBe('kept')
+    expect(copy(heldOf(project, id), value(read(project, id)).versions[0]!).state).toBe('kept')
     expect(error(removeOlder(project, id, 3))).toContain('no older')
     value(revise(project, id, null, given({ bytes: page('<p>4') })))
     value(putBack(project, trash))
     const back = value(read(project, id))
     expect(back.versions.map((one) => one.n)).toEqual([1, 2, 3, 4])
-    for (const version of back.versions) expect(copy(project, id, version).state).toBe('kept')
+    for (const version of back.versions) expect(copy(heldOf(project, id), version).state).toBe('kept')
   })
 
   test('older versions come back even if the move had stopped half-way', () => {
@@ -441,7 +442,7 @@ describe('what a person does', () => {
     const { renameSync } = require('node:fs') as typeof import('node:fs')
     renameSync(join(folder(project), '.trash', trash, first.file), join(folder(project), id, first.file))
     value(putBack(project, trash))
-    expect(copy(project, id, first).state).toBe('kept')
+    expect(copy(heldOf(project, id), first).state).toBe('kept')
   })
 
   test('versions whose prototype is removed too wait for it', () => {

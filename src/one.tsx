@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { WINDOW_SAYS, copySaid, spaceSaid, whenSaid, whoSaid } from '@/said'
+import { WINDOW_SAYS, copySaid, whenSaid, whoSaid } from '@/said'
 
 import { TITLE_MAX, sizeSaid } from '../limits.ts'
 import type { PrototypeView, VersionView } from '../shapes.ts'
@@ -12,7 +12,7 @@ import type { DoAct } from './app.tsx'
  * One prototype: a row that opens. Everything in it is text. Nothing here frames, links to, or is given a byte of
  * what was handed in.
  */
-export function One({ one, open, busy, outside, onOpen, act }: { one: PrototypeView; open: boolean; busy: boolean; outside: boolean; onOpen: () => void; act: DoAct }) {
+export function One({ one, open, busy, onOpen, act }: { one: PrototypeView; open: boolean; busy: boolean; onOpen: () => void; act: DoAct }) {
   const id = useId()
   const newest = one.versions[0]!
   const versions = one.versions.length === 1 ? `version ${newest.n}` : `version ${newest.n}, ${one.versions.length} kept`
@@ -27,7 +27,6 @@ export function One({ one, open, busy, outside, onOpen, act }: { one: PrototypeV
           </span>
           <span className="text-muted-foreground max-w-full text-xs [overflow-wrap:anywhere]">
             {versions} · {sizeSaid(newest.bytes)} · {whenSaid(newest.at)} · {whoSaid(newest)}
-            {outside ? ` · ${spaceSaid(one.space)}` : ''}
           </span>
         </button>
       </h2>
