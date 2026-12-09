@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { spaceWithin } from 'kehikot-module-protocol'
-import { Cover, coverFor, useFocus, useServerStanding } from 'kehikot-module-protocol/client/react'
+import { inSubtree, spaceIdsOf, type SpaceLike } from 'kehikot-module-protocol'
+import { Cover, coverFor, useServerStanding } from 'kehikot-module-protocol/client/react'
 
 import { Button } from '@/components/ui/button'
 import { One } from '@/one'
-import { gitSaid, removedSaid, whenSaid } from '@/said'
+import { gitSaid, removedSaid, spaceSaid, whenSaid } from '@/said'
 import { api as realApi, type Api } from '@/wire/api'
 import { useKehikot, type Host } from '@/wire/use-kehikot'
 
@@ -42,13 +42,35 @@ interface Said {
 
 const where = (one: PrototypeView): string[] => (one.space ?? []).map((step) => step.id)
 
-/** The prototypes of one project, narrowed to the space the person stands in. */
+/** One space's prototypes in a view: the space, how deep it is under the viewed one, and its rows. */
+interface Group {
+  key: string
+  space: PrototypeView['space']
+  depth: number
+  rows: PrototypeView[]
+}
+
+/**
+ * The rows nested like the tree: one group per space, in the order the server sends them (the tree's), each as deep
+ * under the viewed space as it is in the tree. The viewed space's own group is first and has no heading. Pure.
+ */
+export function groupsOf(rows: readonly PrototypeView[], view: SpaceLike | null): Group[] {
+  const top = spaceIdsOf(view).length
+  const groups = new Map<string, Group>()
+  for (const one of rows) {
+    const key = where(one).join('/')
+    if (!groups.has(key)) groups.set(key, { key, space: one.space, depth: Math.max(0, where(one).length - top), rows: [] })
+    groups.get(key)!.rows.push(one)
+  }
+  return [...groups.values()]
+}
+
+/** The prototypes of one project: the space the person stands in, and every space under it, nested like the tree. */
 function Shelf({ host, api }: { host: Host; api: Api }) {
   const projectPath = host.projectPath!
   const [shelf, setShelf] = useState<ShelfView | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [said, setSaid] = useState<Said | null>(null)
-  const [everywhere, setEverywhere] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const undo = useRef<HTMLButtonElement>(null)
@@ -85,10 +107,9 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
     }
   }, [api, projectPath, reread])
 
-  /* Where the person went: what was open, or shown from everywhere, was about the place before. */
-  const place = JSON.stringify([host.space?.path.map((step) => step.id) ?? null, host.space?.picked ?? [], host.epic, host.parts.filter((part) => part.picked).map((part) => part.id), host.workingScope])
+  /* Where the person went: what was open was about the place before. */
+  const place = JSON.stringify([host.space?.path.map((step) => step.id) ?? null, host.space?.picked ?? []])
   useEffect(() => {
-    setEverywhere(false)
     setOpen(null)
   }, [place])
 
@@ -123,14 +144,13 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
     heading.current?.focus()
   }
 
-  const focus = useFocus(host)
   const all = useMemo(() => shelf?.prototypes ?? [], [shelf])
-  const standing = host.workingScope === 'project' ? null : (host.space ?? (host.epic ? [{ id: host.epic }] : null))
-  const under = all.filter((one) => spaceWithin(standing, where(one)))
-  /* An older host says parts and no space: the same list, narrowed by the protocol's one rule. */
-  const { shown: here } = focus.narrow(under, (one) => ({ part: where(one)[1] ?? null }), { noun: 'prototype', keep: (one) => one.id === open })
-  const shown = everywhere ? all : here
-  const elsewhere = all.length - here.length
+  /* One rule: the space the host says, and everything under it (`inSubtree`, picked children included). No space said
+     (Root, or a host that says none) is Root, a space like any other: it holds every one. */
+  const standing: SpaceLike | null = host.space
+  const shown = all.filter((one) => inSubtree(standing, where(one)))
+  const elsewhere = all.length - shown.length
+  const groups = groupsOf(shown, standing)
 
   /* A thing somebody removed elsewhere is not open any more. */
   useEffect(() => {
@@ -151,16 +171,9 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
 
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 basis-40 text-sm font-medium break-words outline-none" data-testid="count">
-          {countSaid(shown.length, everywhere ? 0 : elsewhere, everywhere)}
-        </h1>
-        {standing && (elsewhere > 0 || everywhere) ? (
-          <Button variant="outline" size="sm" className="h-auto min-h-7 max-w-full py-1 whitespace-normal" aria-pressed={everywhere} onClick={() => setEverywhere(!everywhere)}>
-            {everywhere ? 'Show this space' : 'Show all'}
-          </Button>
-        ) : null}
-      </div>
+      <h1 ref={heading} tabIndex={-1} className="min-w-0 text-sm font-medium break-words outline-none" data-testid="count">
+        {countSaid(shown.length, elsewhere)}
+      </h1>
 
       {/* Always there, so a screen reader hears what is put in it. */}
       <div role="status" aria-live="polite" data-testid="said" className={said ? 'bg-card flex min-w-0 flex-wrap items-center gap-2 rounded-md border p-2 text-xs' : 'sr-only'}>
@@ -195,11 +208,23 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
             : 'Nothing handed in for this space yet. Agents whose conversation belongs here can hand in a page.'}
         </p>
       ) : (
-        <ul aria-label="Prototypes" className="flex min-w-0 flex-col gap-2">
-          {shown.map((one) => (
-            <One key={one.id} one={one} open={open === one.id} busy={busy} outside={everywhere || !standing} onOpen={() => setOpen(open === one.id ? null : one.id)} act={act} />
+        <div className="flex min-w-0 flex-col gap-3" data-testid="groups">
+          {groups.map((group) => (
+            /* Indented by how deep the space is under the one viewed: the tree's nesting, at every depth the same. */
+            <section key={group.key} aria-label={group.depth ? spaceSaid(group.space) : 'This space'} className="flex min-w-0 flex-col gap-2" style={{ paddingLeft: `${Math.min(group.depth, 6) * 0.75}rem` }}>
+              {group.depth ? (
+                <h2 className="text-muted-foreground min-w-0 text-xs font-medium [overflow-wrap:anywhere]" data-testid="group">
+                  {spaceSaid(group.space?.slice(group.space.length - group.depth) ?? null)}
+                </h2>
+              ) : null}
+              <ul aria-label="Prototypes" className="flex min-w-0 flex-col gap-2">
+                {group.rows.map((one) => (
+                  <One key={one.id} one={one} open={open === one.id} busy={busy} onOpen={() => setOpen(open === one.id ? null : one.id)} act={act} />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
       {shelf.unreadable ? (
         <p className="text-muted-foreground text-xs">{shelf.unreadable === 1 ? 'One entry' : `${shelf.unreadable} entries`} in .kehikot/prototypes could not be read, and nothing in them is changed.</p>
@@ -211,8 +236,8 @@ function Shelf({ host, api }: { host: Host; api: Api }) {
   )
 }
 
-function countSaid(shown: number, elsewhere: number, everywhere: boolean): string {
-  const here = everywhere ? `${shown} in the project` : shown === 0 ? 'None here' : `${shown} here`
+function countSaid(shown: number, elsewhere: number): string {
+  const here = shown === 0 ? 'None here' : `${shown} here`
   return elsewhere > 0 ? `${here} · ${elsewhere} elsewhere in the project` : here
 }
 

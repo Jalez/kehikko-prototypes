@@ -12,7 +12,8 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 | `manifest.ts` | Who the module is. The version is package.json's. |
 | `doors.ts` | Every door but the page: `/healthz`, `/mcp`, `/api/*`. Pure `answer()`; tests call it directly. |
 | `store.ts` | What an agent may do (add, revise, read) and what a person may (rename, remove, put back). |
-| `disk.ts` | The folder, the lock, and how a file gets into it whole. The only place a path is built. |
+| `disk.ts` | The project's folder, the lock, and how a file gets into it whole. |
+| `shelves.ts` | Which folders a project's prototypes are in: the flat one, or each space's on the tree, and the move between. The only place a module folder's path is built. |
 | `files.ts` | Reading the one file an agent names: inside the project, no link followed. |
 | `git.ts` | The folder's own `.gitignore`, and what git says about it. |
 | `record.ts`, `limits.ts`, `text.ts`, `shapes.ts` | The record's schema, every bound, words made safe, what the page is told. |
@@ -38,8 +39,19 @@ what follows is how THIS repository is built, and the rules a change here keeps.
   answer to an agent, drawn as text in the page.
 - **A person's act says what they saw** (`from`, `newest`), so a second window's
   older view changes nothing.
-- **Storage.** Only `<project>/.kehikot/prototypes/`. `test/storage-boundary.test.ts`
-  and Kehikot's `check:storage` both fail on anything else.
+- **Storage.** Only this module's folders under `<project>/.kehikot/`, built with the
+  protocol's helpers. `test/storage-boundary.test.ts` and Kehikot's `check:storage`
+  both fail on anything else.
+- **The tree of spaces** (`shelves.ts`). Once the host has moved a project to the
+  tree (`projectOnTree`), each space keeps its prototypes in its own
+  `<space>/modules/prototypes/` (Root's: `.kehikot/modules/prototypes/`, which also
+  keeps the lock, `.trash/` and the `.gitignore` every folder copies). The spaces
+  are the host's `spaces.tree` walked by the protocol's subtree core (`rooted`,
+  `flatten`), never the folders; a prototype is found by its id along that walk.
+  A space shows its own and its whole subtree's, nested like the tree, at every
+  depth; Root shows all. No branch for Root or any depth. The flat
+  `.kehikot/prototypes/` moves in once (`moveIntoTree`, `copyIntoTree`), switched by
+  `moved.json`, the old folder kept.
 
 ## Working on it
 

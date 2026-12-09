@@ -1,4 +1,4 @@
-import { spacePathSchema } from 'kehikot-module-protocol'
+import { spacePathSchema, spaceRefSchema } from 'kehikot-module-protocol'
 import { z } from 'zod'
 
 import { PAGE_MAX } from './limits.ts'
@@ -72,6 +72,20 @@ export const recordSchema = z
   .refine((record) => record.versions.every((one, at) => at === 0 || one.n > record.versions[at - 1]!.n), { message: 'versions count up' })
 export type Record_ = z.infer<typeof recordSchema>
 
+/** The name of a prototype's record in its folder. */
+export const RECORD_FILE = 'record.json'
+
+/** A record out of its bytes, if it is one and is the one its folder is named for; null for anything else. */
+export function recordOf(bytes: Buffer | null, id: string): Record_ | null {
+  if (!bytes) return null
+  try {
+    const parsed = recordSchema.safeParse(JSON.parse(bytes.toString('utf8')))
+    return parsed.success && parsed.data.id === id ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
 /** What was removed, beside the bytes: enough to put it back. */
 export const trashSchema = z
   .object({
@@ -81,6 +95,11 @@ export const trashSchema = z
     title: words,
     at: z.string().datetime(),
     versions: z.array(versionSchema).max(VERSIONS_KEPT).default([]),
+    /**
+     * The ids of the space whose folder it was removed from, `[]` for Root (and the flat folder). Absent in what was
+     * removed before this was written: the removed record's own `space` says.
+     */
+    space: spaceRefSchema.optional(),
   })
   .passthrough()
 export type Trash = z.infer<typeof trashSchema>

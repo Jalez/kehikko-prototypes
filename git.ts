@@ -1,15 +1,17 @@
 import { execFile } from 'node:child_process'
 import { join, relative } from 'node:path'
 
-import { isFolder, look, put, shelf, take, yes, no, locked, type Result } from './disk.ts'
+import { isFolder, look, put, take, yes, no, locked, type Result } from './disk.ts'
+import { IGNORE_FILE, OUT, open, type Where } from './shelves.ts'
+
+export { IGNORE_FILE, OUT }
 
 /**
  * Whether what is kept here goes in the project's git. Out by default: the folder ignores itself, so a project
  * that shares its Kehikot data does not take these along. A person turns that round for the whole project with
- * one switch, which writes this one file and runs no `git add`. The project's own ignore file is never touched.
+ * one switch, which writes this one file, Root's, and the same file in every space's folder of this module, and
+ * runs no `git add`. The project's own ignore file is never touched.
  */
-export const IGNORE_FILE = '.gitignore'
-export const OUT = `# Kehikot Prototypes: kept on this computer. The switch in Prototypes changes this file.\n*\n`
 export const IN = `# Kehikot Prototypes: kept in this project's git. Only what was removed and half-written files stay out.\n# The switch in Prototypes changes this file.\n/.trash/\n/.lock/\n.*.tmp\n`
 
 /** `out`, `in`, or `own`: somebody wrote the file themselves, and it is left as it is. */
@@ -28,27 +30,23 @@ export function wantedIn(dir: string): Wanted {
   return text === OUT ? 'out' : text === IN ? 'in' : 'own'
 }
 
-/** Before anything is kept: the folder ignores itself. A file that is there already is left alone. */
-export function ignoreItself(dir: string): void {
-  if (!look(join(dir, IGNORE_FILE))) put(dir, IGNORE_FILE, OUT)
-}
-
-export async function gitState(projectPath: string): Promise<Result<GitState>> {
-  const at = shelf(projectPath)
+export async function gitState(where: Where): Promise<Result<GitState>> {
+  const at = open(where)
   if (!at.ok) return at
   const wanted = wantedIn(at.value.dir)
   return yes({ wanted, really: await ignored(at.value.root, at.value.dir) })
 }
 
-/** Turn it round, if it still is as the person saw it. */
-export function setGit(projectPath: string, want: 'in' | 'out', from: Wanted): Result<null> {
-  const at = shelf(projectPath, true)
+/** Turn it round, if it still is as the person saw it: Root's file, and every space's folder of this module the same. */
+export function setGit(where: Where, want: 'in' | 'out', from: Wanted): Result<null> {
+  const at = open(where, true)
   if (!at.ok) return at
-  const { dir } = at.value
+  const { dir, places } = at.value
   return locked(dir, () => {
     const now = wantedIn(dir)
     if (now === 'own') return no('The .gitignore in .kehikot/prototypes was changed by hand, so it is left as it is. Change it there.')
     if (now !== from) return no('Another window changed this meanwhile. It is shown as it is now.')
+    for (const place of places) if (place.dir !== dir && isFolder(place.dir) && wantedIn(place.dir) !== 'own') put(place.dir, IGNORE_FILE, want === 'in' ? IN : OUT)
     put(dir, IGNORE_FILE, want === 'in' ? IN : OUT)
     return yes(null)
   })
