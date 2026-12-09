@@ -41,11 +41,17 @@ function More({ one, newest, busy, act }: { one: PrototypeView; newest: VersionV
   const why = useId()
   const [naming, setNaming] = useState(false)
   const renameButton = useRef<HTMLButtonElement>(null)
+  /* Set when naming ends, so the keyboard goes back to the button once it is drawn again. */
+  const back = useRef(false)
   const done = () => {
+    back.current = true
     setNaming(false)
-    /* Back to the button once it is drawn again. */
-    setTimeout(() => renameButton.current?.focus(), 0)
   }
+  useEffect(() => {
+    if (naming || !back.current) return
+    back.current = false
+    renameButton.current?.focus()
+  }, [naming])
   const remove = () =>
     act({ op: 'remove', id: one.id, newest: newest.n }, (did) => ({ text: `Removed “${one.title}”.`, ...(did.trash ? { undo: { op: 'put-back', trash: did.trash } } : {}) }))
   const removeOlder = () =>

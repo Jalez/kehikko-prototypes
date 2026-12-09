@@ -5,12 +5,9 @@
 # Jalez/kehikko-desktop (module-release.yml); see CLAUDE.md, "Releasing".
 name: release
 
-# Until the owner asks for the first release, a merge to main releases nothing:
-# the template's first push did, as "Example 0.1.0". Run it by hand on main
-# (Actions > release > Run workflow), or push the tag; the release that adds
-# the module's first notes puts `branches: [main]` back.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 

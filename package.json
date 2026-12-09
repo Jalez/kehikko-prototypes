@@ -1,6 +1,6 @@
 {
   "name": "kehikko-prototypes",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Prototypes, a module a Kehikot host frames: the pages agents make to look at, kept in the project with every version.",

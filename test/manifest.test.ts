@@ -80,10 +80,13 @@ describe('what nothing here does', () => {
       expect([relative(ROOT, path), left.test(readFileSync(path, 'utf8'))]).toEqual([relative(ROOT, path), false])
     }
   })
+})
 
-  test('a merge to main releases nothing', () => {
+describe('releasing', () => {
+  test('a merge to main is released when its version is new and its notes are there', () => {
     const on = /^on:\n([\s\S]*?)^permissions:/m.exec(readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8'))![1]!
-    expect(on).not.toContain('branches')
+    expect(on).toContain('branches: [main]')
+    expect(on).toContain('tags:')
     expect(on).toContain('workflow_dispatch')
   })
 })

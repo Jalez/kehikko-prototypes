@@ -68,9 +68,8 @@ stub` never does.
 ## Releasing
 
 Kehikot installs and updates this module from its GitHub releases, not from `main`.
-A merge to `main` releases nothing until the owner asks for the first release:
-`.github/workflows/release.yml` runs on a `v*` tag or by hand (Actions › release ›
-Run workflow on `main`), which tags `package.json`'s version when it is newer than
-the latest tag and `notes/<version>.md` is there, then checks, builds and publishes
-"Prototypes <version>". The release that the owner asks for puts `branches: [main]`
-back, and from then on merging a version bump with its notes is the release.
+`.github/workflows/release.yml` runs on a push to `main`, on a `v*` tag, or by hand
+(Actions › release › Run workflow). On `main` it tags `package.json`'s version when
+it is newer than the latest tag and `notes/<version>.md` is there, then checks,
+builds and publishes "Prototypes <version>": merging a version bump with its notes
+is the release.
